@@ -1,8 +1,10 @@
 package com.contextqa.entity;
 
+import com.pgvector.PGvector;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Type;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -21,7 +23,7 @@ public class Embedding {
     private Node node;
 
     @Column(columnDefinition = "vector(384)")
-    private String embedding; // We'll handle vector conversion separately
+    private float[] embedding;
 
     @Column(name = "model_name", nullable = false, length = 100)
     private String modelName;

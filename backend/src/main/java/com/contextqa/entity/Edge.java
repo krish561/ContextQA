@@ -27,7 +27,8 @@ public class Edge {
     @Column(name = "edge_type", length = 50)
     private String edgeType = "graft";
 
-    private Float weight = 1.0f;
+    @Column(name = "weight")
+    private Double weight = 1.0;
 
     @Column(columnDefinition = "jsonb")
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
