@@ -1,11 +1,13 @@
 package com.contextqa.service;
 
+import com.contextqa.dto.NodeDto;
 import com.contextqa.entity.Document;
 import com.contextqa.entity.Node;
 import com.contextqa.repository.DocumentRepository;
 import com.contextqa.repository.NodeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -16,32 +18,58 @@ public class NodeService {
     private final NodeRepository nodeRepository;
     private final DocumentRepository documentRepository;
 
-    public Node createNode(UUID documentId, UUID parentId, String nodeType, String title, String content) {
-        Document document = documentRepository.findById(documentId)
-                .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
+    @Transactional
+    public NodeDto createNode(String documentId, String parentId, String nodeType, String title, String content) {
 
-        Node parent = null;
-        if (parentId != null) {
-            parent = nodeRepository.findById(parentId)
-                    .orElseThrow(() -> new RuntimeException("Parent node not found: " + parentId));
-        }
+        Document document = documentRepository.findById(UUID.fromString(documentId))
+                .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
 
         Node node = new Node();
         node.setDocument(document);
-        node.setParent(parent);
         node.setNodeType(nodeType);
         node.setTitle(title);
         node.setContent(content);
-        node.setPath("temp"); // temporary value so NOT NULL is satisfied
+        node.setPath("/temp");
 
-        Node saved = nodeRepository.save(node); // ID is generated here
+        Node parent = null;
 
-        // Now build the real path using the generated ID
+        if (parentId != null) {
+            parent = nodeRepository.findById(UUID.fromString(parentId))
+                    .orElseThrow(() -> new RuntimeException("Parent node not found: " + parentId));
+
+            // ✅ Prevent cross-document corruption
+            if (!parent.getDocument().getId().equals(document.getId())) {
+                throw new RuntimeException("Parent node belongs to a different document");
+            }
+
+            node.setParent(parent);
+        }
+
+        Node saved = nodeRepository.save(node);
+
+        // ✅ Use already-fetched parent (no extra DB hit)
         String path = (parent == null)
                 ? "/" + documentId + "/" + saved.getId()
                 : parent.getPath() + "/" + saved.getId();
 
         saved.setPath(path);
-        return nodeRepository.save(saved);
+        Node updated = nodeRepository.save(saved);
+
+        return toDto(updated);
+    }
+
+    private NodeDto toDto(Node n) {
+        return new NodeDto(
+                n.getId(),
+                n.getDocument().getId(),
+                n.getParent() != null ? n.getParent().getId() : null,
+                n.getNodeType(),
+                n.getTitle(),
+                n.getContent(),
+                n.getChunkIndex(),
+                n.getPath(),
+                n.getMetadata(),
+                n.getCreatedAt()
+        );
     }
 }

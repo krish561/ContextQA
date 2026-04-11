@@ -1,6 +1,6 @@
 package com.contextqa.controller;
 
-import com.contextqa.entity.Edge;
+import com.contextqa.dto.EdgeDto;
 import com.contextqa.service.EdgeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,14 +14,14 @@ public class EdgeController {
     private final EdgeService edgeService;
 
     @PostMapping
-    public ResponseEntity<Edge> createEdge(@RequestBody CreateEdgeRequest request) {
-        Edge created = edgeService.createEdge(
+    public ResponseEntity<EdgeDto> createEdge(@RequestBody CreateEdgeRequest request) {
+        EdgeDto created = edgeService.createEdge(
                 request.fromNodeId(),
                 request.toNodeId(),
                 request.edgeType(),
                 request.weight()
         );
-        return ResponseEntity.ok(created);
+        return ResponseEntity.status(201).body(created);
     }
 
     record CreateEdgeRequest(String fromNodeId, String toNodeId, String edgeType, Double weight) {}

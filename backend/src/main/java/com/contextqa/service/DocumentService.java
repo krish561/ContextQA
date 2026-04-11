@@ -1,5 +1,6 @@
 package com.contextqa.service;
 
+import com.contextqa.dto.DocumentDto;
 import com.contextqa.entity.Document;
 import com.contextqa.repository.DocumentRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,20 +15,32 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
 
-    public List<Document> getAllDocuments() {
-        return documentRepository.findAll();
+    public List<DocumentDto> getAllDocuments() {
+        return documentRepository.findAll()
+                .stream()
+                .map(this::toDto)
+                .toList();
     }
 
-    public Document createDocument(String title, String filename) {
-        Document doc = new Document();
-        doc.setTitle(title);
-        doc.setFilename(filename);
-        doc.setStatus("germinating");
-        return documentRepository.save(doc);
+    public DocumentDto createDocument(Document document) {
+        Document saved = documentRepository.save(document);
+        return toDto(saved);
     }
 
-    public Document getDocumentById(UUID id) {
-        return documentRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Document not found"));
+    public DocumentDto getDocumentById(String id) {
+        Document document = documentRepository.findById(UUID.fromString(id))
+                .orElseThrow(() -> new RuntimeException("Document not found: " + id));
+        return toDto(document);
+    }
+
+    private DocumentDto toDto(Document d) {
+        return new DocumentDto(
+                d.getId(),
+                d.getTitle(),
+                d.getFilename(),
+                d.getUploadedAt(),
+                d.getMetadata(),
+                d.getStatus()
+        );
     }
 }

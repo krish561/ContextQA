@@ -1,5 +1,6 @@
 package com.contextqa.service;
 
+import com.contextqa.dto.EdgeDto;
 import com.contextqa.entity.Edge;
 import com.contextqa.entity.Node;
 import com.contextqa.repository.EdgeRepository;
@@ -18,7 +19,7 @@ public class EdgeService {
     private final NodeRepository nodeRepository;
 
     @Transactional
-    public Edge createEdge(String fromNodeId, String toNodeId, String edgeType, Double weight) {
+    public EdgeDto createEdge(String fromNodeId, String toNodeId, String edgeType, Double weight) {
         Node fromNode = nodeRepository.findById(UUID.fromString(fromNodeId))
                 .orElseThrow(() -> new RuntimeException("From node not found: " + fromNodeId));
 
@@ -28,9 +29,22 @@ public class EdgeService {
         Edge edge = new Edge();
         edge.setFromNode(fromNode);
         edge.setToNode(toNode);
-        edge.setEdgeType(edgeType);
+        edge.setEdgeType(edgeType != null ? edgeType : "graft");
         edge.setWeight(weight != null ? weight : 1.0);
 
-        return edgeRepository.save(edge);
+        Edge saved = edgeRepository.save(edge);
+        return toDto(saved);
+    }
+
+    private EdgeDto toDto(Edge e) {
+        return new EdgeDto(
+                e.getId(),
+                e.getFromNode().getId(),
+                e.getToNode().getId(),
+                e.getEdgeType(),
+                e.getWeight(),
+                e.getMetadata(),
+                e.getCreatedAt()
+        );
     }
 }

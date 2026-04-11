@@ -26,8 +26,7 @@ public class IngestionRun {
     @Column(length = 20)
     private String status = "running"; // running, completed, failed, partial
 
-    @CreationTimestamp
-    @Column(name = "started_at")
+    @Column(name = "started_at", nullable = false)
     private OffsetDateTime startedAt;
 
     @Column(name = "finished_at")
@@ -39,4 +38,11 @@ public class IngestionRun {
 
     @Column(name = "error_log", columnDefinition = "TEXT")
     private String errorLog;
+
+    @Column(name = "retry_of_run_id")
+    private UUID retryOfRunId;
+
+    @Column(name = "attempt_no", nullable = false)
+    private Integer attemptNo = 1;
+
 }

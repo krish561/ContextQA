@@ -1,5 +1,6 @@
 package com.contextqa.service;
 
+import com.contextqa.dto.EmbeddingDto;
 import com.contextqa.entity.Embedding;
 import com.contextqa.entity.Node;
 import com.contextqa.repository.EmbeddingRepository;
@@ -16,8 +17,18 @@ public class EmbeddingService {
 
     private final EmbeddingRepository embeddingRepository;
     private final NodeRepository nodeRepository;
+
     @Transactional
-    public Embedding createEmbedding(String nodeId, float[] embedding, String modelName) {
+    public EmbeddingDto createEmbedding(String nodeId, float[] embedding, String modelName) {
+
+        if (embedding == null || embedding.length != 384) {
+            throw new RuntimeException("Embedding must be a 384-dimensional vector");
+        }
+
+        if (modelName == null || modelName.isBlank()) {
+            throw new RuntimeException("Model name must not be empty");
+        }
+
         Node node = nodeRepository.findById(UUID.fromString(nodeId))
                 .orElseThrow(() -> new RuntimeException("Node not found: " + nodeId));
 
@@ -26,7 +37,16 @@ public class EmbeddingService {
         e.setEmbedding(embedding);
         e.setModelName(modelName);
 
-        embeddingRepository.save(e);
-        return e;
+        Embedding saved = embeddingRepository.save(e);
+        return toDto(saved);
+    }
+
+    private EmbeddingDto toDto(Embedding e) {
+        return new EmbeddingDto(
+                e.getId(),
+                e.getNode().getId(),
+                e.getModelName(),
+                e.getCreatedAt()
+        );
     }
 }
