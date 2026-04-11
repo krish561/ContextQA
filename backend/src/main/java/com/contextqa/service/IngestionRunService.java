@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Service
@@ -40,8 +41,8 @@ public class IngestionRunService {
         run.setDocument(document);
         run.setEmbeddingModel(embeddingModel);
         run.setStatus(STATUS_RUNNING);
-        run.setStartedAt(OffsetDateTime.now());
         run.setAttemptNo(1);
+        run.setStartedAt(OffsetDateTime.now(ZoneOffset.UTC));
 
         IngestionRun saved = ingestionRunRepository.save(run);
         return toDto(saved);
@@ -63,6 +64,7 @@ public class IngestionRunService {
         run.setFinishedAt(OffsetDateTime.now());
         run.setStats(stats);
         run.setErrorLog(null);
+        run.setFinishedAt(OffsetDateTime.now(ZoneOffset.UTC));
 
         return toDto(ingestionRunRepository.save(run));
     }
@@ -83,6 +85,7 @@ public class IngestionRunService {
         run.setFinishedAt(OffsetDateTime.now());
         run.setErrorLog(errorLog);
         run.setStats(null);
+        run.setFinishedAt(OffsetDateTime.now(ZoneOffset.UTC));
 
         return toDto(ingestionRunRepository.save(run));
     }
@@ -105,9 +108,7 @@ public class IngestionRunService {
         retry.setDocument(previous.getDocument());
         retry.setEmbeddingModel(previous.getEmbeddingModel());
         retry.setStatus(STATUS_RUNNING);
-
-        // ✅ SET START TIME (missing earlier)
-        retry.setStartedAt(OffsetDateTime.now());
+        retry.setStartedAt(OffsetDateTime.now(ZoneOffset.UTC));
 
         // ✅ Link to ROOT run (not just previous)
         retry.setRetryOfRunId(
