@@ -21,8 +21,10 @@ public class NodeService {
     @Transactional
     public NodeDto createNode(String documentId, String parentId, String nodeType, String title, String content) {
 
-        Document document = documentRepository.findById(UUID.fromString(documentId))
-                .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
+        if (nodeType == null || !java.util.Set.of("stem", "branch", "leaf").contains(nodeType))
+            throw new IllegalArgumentException("Expected stem, branch or leaf");
+        Document document = documentRepository.findById(UUID.fromString(documentId == null ? "" : documentId))
+                .orElseThrow(() -> new java.util.NoSuchElementException("Document not found: " + documentId));
 
         Node node = new Node();
         node.setDocument(document);
@@ -35,11 +37,11 @@ public class NodeService {
 
         if (parentId != null) {
             parent = nodeRepository.findById(UUID.fromString(parentId))
-                    .orElseThrow(() -> new RuntimeException("Parent node not found: " + parentId));
+                    .orElseThrow(() -> new java.util.NoSuchElementException("Parent node not found: " + parentId));
 
             // ✅ Prevent cross-document corruption
             if (!parent.getDocument().getId().equals(document.getId())) {
-                throw new RuntimeException("Parent node belongs to a different document");
+                throw new IllegalArgumentException("Parent node belongs to a different document");
             }
 
             node.setParent(parent);
@@ -56,6 +58,12 @@ public class NodeService {
         Node updated = nodeRepository.save(saved);
 
         return toDto(updated);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<NodeDto> hierarchy(UUID id) {
+        if (!documentRepository.existsById(id)) throw new java.util.NoSuchElementException("Document not found");
+        return nodeRepository.findByDocumentIdOrderByCreatedAtAsc(id).stream().map(this::toDto).toList();
     }
 
     private NodeDto toDto(Node n) {

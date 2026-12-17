@@ -27,15 +27,15 @@ public class IngestionRunService {
     @Transactional
     public IngestionRunDto startRun(String documentId, String embeddingModel) {
         if (documentId == null || documentId.isBlank()) {
-            throw new RuntimeException("Document id must not be empty");
+            throw new IllegalArgumentException("Document id must not be empty");
         }
         if (embeddingModel == null || embeddingModel.isBlank()) {
-            throw new RuntimeException("Embedding model must not be empty");
+            throw new IllegalArgumentException("Embedding model must not be empty");
         }
 
         UUID docUuid = parseUuid(documentId, "Document");
         Document document = documentRepository.findById(docUuid)
-                .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
+                .orElseThrow(() -> new java.util.NoSuchElementException("Document not found: " + documentId));
 
         IngestionRun run = new IngestionRun();
         run.setDocument(document);
@@ -51,10 +51,10 @@ public class IngestionRunService {
     @Transactional
     public IngestionRunDto completeRun(String runId, String stats) {
         if (runId == null || runId.isBlank()) {
-            throw new RuntimeException("Run id must not be empty");
+            throw new IllegalArgumentException("Run id must not be empty");
         }
         if (stats == null || stats.isBlank()) {
-            throw new RuntimeException("Stats must not be empty");
+            throw new IllegalArgumentException("Stats must not be empty");
         }
 
         IngestionRun run = getRun(runId);
@@ -72,10 +72,10 @@ public class IngestionRunService {
     @Transactional
     public IngestionRunDto failRun(String runId, String errorLog) {
         if (runId == null || runId.isBlank()) {
-            throw new RuntimeException("Run id must not be empty");
+            throw new IllegalArgumentException("Run id must not be empty");
         }
         if (errorLog == null || errorLog.isBlank()) {
-            throw new RuntimeException("Error log must not be empty");
+            throw new IllegalArgumentException("Error log must not be empty");
         }
 
         IngestionRun run = getRun(runId);
@@ -94,14 +94,14 @@ public class IngestionRunService {
     public IngestionRunDto retryRun(String runId) {
 
         if (runId == null || runId.isBlank()) {
-            throw new RuntimeException("Run id must not be empty");
+            throw new IllegalArgumentException("Run id must not be empty");
         }
 
         IngestionRun previous = getRun(runId);
 
         // ✅ Only allow retry of failed runs
         if (!STATUS_FAILED.equalsIgnoreCase(previous.getStatus())) {
-            throw new RuntimeException("Only failed runs can be retried");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Only failed runs can be retried");
         }
 
         IngestionRun retry = new IngestionRun();
@@ -130,23 +130,34 @@ public class IngestionRunService {
         return toDto(saved);
     }
 
+    @Transactional(readOnly = true)
+    public IngestionRunDto status(String id) {
+        return toDto(getRun(id));
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<IngestionRunDto> history(UUID id) {
+        if (!documentRepository.existsById(id)) throw new java.util.NoSuchElementException("Document not found");
+        return ingestionRunRepository.findByDocumentIdOrderByStartedAtDesc(id).stream().map(this::toDto).toList();
+    }
+
     private IngestionRun getRun(String runId) {
         UUID uuid = parseUuid(runId, "Run");
         return ingestionRunRepository.findById(uuid)
-                .orElseThrow(() -> new RuntimeException("Ingestion run not found: " + runId));
+                .orElseThrow(() -> new java.util.NoSuchElementException("Ingestion run not found: " + runId));
     }
 
     private void ensureRunning(IngestionRun run, String action) {
         if (!STATUS_RUNNING.equalsIgnoreCase(run.getStatus())) {
-            throw new RuntimeException("Cannot " + action + " run because status is " + run.getStatus());
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Cannot " + action + " run because status is " + run.getStatus());
         }
     }
 
     private UUID parseUuid(String value, String label) {
         try {
-            return UUID.fromString(value);
+            return UUID.fromString(value == null ? "" : value);
         } catch (IllegalArgumentException ex) {
-            throw new RuntimeException(label + " id is not a valid UUID: " + value);
+            throw new IllegalArgumentException(label + " id is not a valid UUID: " + value);
         }
     }
 

@@ -22,15 +22,15 @@ public class EmbeddingService {
     public EmbeddingDto createEmbedding(String nodeId, float[] embedding, String modelName) {
 
         if (embedding == null || embedding.length != 384) {
-            throw new RuntimeException("Embedding must be a 384-dimensional vector");
+            throw new IllegalArgumentException("Embedding must be a 384-dimensional vector");
         }
 
         if (modelName == null || modelName.isBlank()) {
-            throw new RuntimeException("Model name must not be empty");
+            throw new IllegalArgumentException("Model name must not be empty");
         }
 
-        Node node = nodeRepository.findById(UUID.fromString(nodeId))
-                .orElseThrow(() -> new RuntimeException("Node not found: " + nodeId));
+        Node node = nodeRepository.findById(UUID.fromString(nodeId == null ? "" : nodeId))
+                .orElseThrow(() -> new java.util.NoSuchElementException("Node not found: " + nodeId));
 
         Embedding e = new Embedding();
         e.setNode(node);

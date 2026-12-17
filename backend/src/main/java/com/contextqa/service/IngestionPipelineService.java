@@ -7,7 +7,10 @@ import com.contextqa.repository.DocumentRepository;
 import com.contextqa.repository.NodeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.ArrayList;
+import com.contextqa.entity.Embedding;
+import com.contextqa.repository.EmbeddingRepository;
 
 import java.io.InputStream;
 import java.util.List;
@@ -22,57 +25,73 @@ public class IngestionPipelineService {
     private final IngestionRunService ingestionRunService;
     private final DocumentParsingService documentParsingService;
 
-    @Transactional
+    private final EmbeddingProvider provider;
+    private final EmbeddingRepository embeddingRepository;
+    private final TransactionTemplate transactions;
+    private final EntityIndex entityIndex;
+    private static final int BATCH_SIZE = 50;
+
     public IngestionRunDto ingest(String documentId, InputStream fileStream) {
-
-        // Step 1: Validate document exists
-        Document document = documentRepository.findById(UUID.fromString(documentId))
-                .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
-
-        // Step 2: Start ingestion run
-        IngestionRunDto run = ingestionRunService.startRun(documentId, "none");
-
+        UUID id = UUID.fromString(documentId);
+        var run = ingestionRunService.startRun(documentId, provider.modelName());
+        String runId = run.id().toString();
         try {
-            // Step 3: Extract XML
-            String xml = documentParsingService.extractXml(fileStream);
+            var sections = documentParsingService.detectSections(documentParsingService.extractXml(fileStream));
+            return transactions.execute(status -> index(id, runId, sections));
+        } catch (RuntimeException error) {
+            // The indexing transaction has rolled back. Record failure separately.
+            return transactions.execute(status -> {
+                var document = documentRepository.findById(id).orElseThrow();
+                document.setStatus("failed");
+                String message = error.getMessage();
+                return ingestionRunService.failRun(runId, message == null || message.isBlank()
+                        ? error.getClass().getSimpleName() : message);
+            });
+        }
+    }
 
-            // Step 4: Detect sections
-            List<DocumentParsingService.Section> sections =
-                    documentParsingService.detectSections(xml);
-
-            // Step 5: Create stem node
-            Node stem = createNode(document, null, "stem", document.getTitle(), null, "/" + documentId);
-
-            int totalChunks = 0;
-
-            // Step 6: For each section, create branch + leaves
-            for (DocumentParsingService.Section section : sections) {
-                String branchPath = stem.getPath() + "/" + stem.getId();
-                Node branch = createNode(document, stem, "branch", section.title(), null, branchPath);
-
-                List<String> chunks = documentParsingService.chunkText(section.content());
-
-                for (int i = 0; i < chunks.size(); i++) {
-                    String leafPath = branch.getPath() + "/" + branch.getId();
-                    Node leaf = createNode(document, branch, "leaf", "Chunk " + (i + 1), chunks.get(i), leafPath);
-                    leaf.setChunkIndex(i);
-                    nodeRepository.save(leaf);
-                    totalChunks++;
+    private IngestionRunDto index(UUID id, String runId, List<DocumentParsingService.Section> sections) {
+        Document document = documentRepository.findById(id).orElseThrow();
+        Node stem = createNode(document, null, "stem", document.getTitle(), null, "/" + id);
+        List<Node> batch = new ArrayList<>(BATCH_SIZE);
+        int count = 0;
+        for (var section : sections) {
+            Node branch = createNode(document, stem, "branch", section.title(), null, stem.getPath());
+            var chunks = documentParsingService.chunkText(section.content());
+            for (int i = 0; i < chunks.size(); i++) {
+                Node leaf = createNode(document, branch, "leaf", "Chunk " + (i + 1), chunks.get(i), branch.getPath());
+                leaf.setChunkIndex(i);
+                batch.add(leaf);
+                count++;
+                if (batch.size() == BATCH_SIZE) {
+                    embedBatch(batch);
+                    batch.clear();
                 }
             }
-
-            // Step 7: Update document status
-            document.setStatus("grown");
-            documentRepository.save(document);
-
-            // Step 8: Complete ingestion run
-            String stats = "{\"chunks\": " + totalChunks + ", \"sections\": " + sections.size() + "}";
-            return ingestionRunService.completeRun(run.id().toString(), stats);
-
-        } catch (Exception e) {
-            // Step 9: Fail ingestion run on error
-            return ingestionRunService.failRun(run.id().toString(), e.getMessage());
         }
+        if (count == 0) throw new IllegalArgumentException("Document contains no indexable text");
+        if (!batch.isEmpty()) embedBatch(batch);
+        nodeRepository.flush();
+        entityIndex.rebuild(id);
+        document.setStatus("grown");
+        String stats = "{\"chunks\":" + count + ",\"sections\":" + sections.size() + "}";
+        return ingestionRunService.completeRun(runId, stats);
+    }
+
+    private void embedBatch(List<Node> leaves) {
+        var vectors = provider.embed(leaves.stream().map(Node::getContent).toList());
+        if (vectors.size() != leaves.size()) throw new IllegalStateException("Incomplete embedding batch");
+        List<Embedding> embeddings = new ArrayList<>();
+        for (int i = 0; i < leaves.size(); i++) {
+            float[] vector = vectors.get(i);
+            if (vector.length != 384) throw new IllegalStateException("Expected 384 dimensions");
+            Embedding embedding = new Embedding();
+            embedding.setNode(leaves.get(i));
+            embedding.setEmbedding(vector);
+            embedding.setModelName(provider.modelName());
+            embeddings.add(embedding);
+        }
+        embeddingRepository.saveAll(embeddings);
     }
 
     private Node createNode(Document document, Node parent, String nodeType,
@@ -95,7 +114,4 @@ public class IngestionPipelineService {
         saved.setPath(realPath);
         return nodeRepository.save(saved);
     }
-//    public DocumentParsingService getDocumentParsingService() {
-//        return documentParsingService;
-//    }
 }

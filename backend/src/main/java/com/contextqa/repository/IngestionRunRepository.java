@@ -10,6 +10,8 @@ import java.util.UUID;
 @Repository
 public interface IngestionRunRepository extends JpaRepository<IngestionRun, UUID> {
 
+    List<IngestionRun> findByDocumentIdOrderByStartedAtDesc(UUID documentId);
+
     List<IngestionRun> findByDocumentId(UUID documentId);
 
     List<IngestionRun> findByStatus(String status);

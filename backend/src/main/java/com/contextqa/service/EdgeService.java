@@ -20,11 +20,11 @@ public class EdgeService {
 
     @Transactional
     public EdgeDto createEdge(String fromNodeId, String toNodeId, String edgeType, Double weight) {
-        Node fromNode = nodeRepository.findById(UUID.fromString(fromNodeId))
-                .orElseThrow(() -> new RuntimeException("From node not found: " + fromNodeId));
+        Node fromNode = nodeRepository.findById(UUID.fromString(fromNodeId == null ? "" : fromNodeId))
+                .orElseThrow(() -> new java.util.NoSuchElementException("From node not found: " + fromNodeId));
 
-        Node toNode = nodeRepository.findById(UUID.fromString(toNodeId))
-                .orElseThrow(() -> new RuntimeException("To node not found: " + toNodeId));
+        Node toNode = nodeRepository.findById(UUID.fromString(toNodeId == null ? "" : toNodeId))
+                .orElseThrow(() -> new java.util.NoSuchElementException("To node not found: " + toNodeId));
 
         Edge edge = new Edge();
         edge.setFromNode(fromNode);

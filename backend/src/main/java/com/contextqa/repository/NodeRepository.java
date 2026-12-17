@@ -10,6 +10,8 @@ import java.util.UUID;
 @Repository
 public interface NodeRepository extends JpaRepository<Node, UUID> {
 
+    List<Node> findByDocumentIdOrderByCreatedAtAsc(UUID documentId);
+
     List<Node> findByDocumentId(UUID documentId);
 
     List<Node> findByNodeType(String nodeType);

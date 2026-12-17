@@ -13,6 +13,11 @@ public class IngestionRunController {
 
     private final IngestionRunService ingestionRunService;
 
+    @GetMapping("/{id}")
+    public IngestionRunDto status(@PathVariable String id) {
+        return ingestionRunService.status(id);
+    }
+
     @PostMapping
     public ResponseEntity<IngestionRunDto> startRun(@RequestBody StartRunRequest request) {
         IngestionRunDto created = ingestionRunService.startRun(
